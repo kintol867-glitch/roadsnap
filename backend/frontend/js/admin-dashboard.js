@@ -391,6 +391,11 @@ function locationChips(r) {
   } else {
     chips.push('<span class="chip chip-warn">ℹ No GPS in photo</span>');
   }
+  if (r.cluster_size > 1) {
+    chips.push(
+      `<span class="chip chip-warn">👥 Same spot as ${r.cluster_size - 1} other report${r.cluster_size - 1 === 1 ? "" : "s"} (${r.cluster_id === r.report_id ? "this is the main pin" : `main pin: #${r.cluster_id}`})</span>`
+    );
+  }
   return chips.join("");
 }
 

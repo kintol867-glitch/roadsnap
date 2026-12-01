@@ -13,8 +13,13 @@ const SEV_WEIGHT = { Severe: 5, Moderate: 2, Minor: 1 };
 const NEAR_ROUTE_M = 30;   // a report this close to the route counts as "on" it
 const ALERT_AHEAD_M = 250; // first warning (sign + voice) this far before a hazard
 const ALERT_NEAR_M = 100;  // second, more urgent warning
-const OFF_ROUTE_M = 70;    // farther than this from the route = off route
-const REROUTE_COOLDOWN_MS = 15000;
+const OFF_ROUTE_M = 40;        // used to decide when to search the whole route again
+const OFF_ROUTE_MIN_M = 40;    // closer than this to the route is never "off route"
+const OFF_ROUTE_MAX_M = 90;    // a very weak GPS fix is never allowed to widen the limit past this
+const OFF_ROUTE_READINGS = 2;  // GPS readings in a row that must be off route before we reroute
+const WEAK_GPS_M = 80;         // a GPS fix worse than this is too vague to judge the route
+const REROUTE_COOLDOWN_MS = 8000;
+const REROUTE_HAZARD_SLACK = 3; // when rerouting, the fastest route is fine unless it has this much more damage
 
 const map = L.map("map").setView([10.3157, 123.8854], 13);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -41,6 +46,7 @@ let pickMode = false;
 let watchId = null;
 let userMarker = null;
 let nav = null;
+let mainLine = null;   // the blue line of the selected route
 
 // ------------------------------------------------------------------
 // Helpers
@@ -104,14 +110,17 @@ async function loadHazards() {
 
     hazards = data.reports
       .filter((r) => r.location && r.detection && SEV_WEIGHT[r.detection.severity] && r.status !== "fixed")
+      // several reports of one spot give one warning, not several
+      .filter((r) => !r.cluster_id || r.cluster_id === r.report_id)
       .map((r) => ({
         id: r.report_id,
         lat: Number(r.location.latitude),
         lng: Number(r.location.longitude),
-        severity: r.detection.severity,
+        severity: r.cluster_severity || r.detection.severity,
         damage: r.detection.damage_type,
         description: r.description || "",
-        trust: r.trust || "unconfirmed",
+        // a spot reported by 2+ different people is no longer "unconfirmed"
+        trust: (r.trust === "unconfirmed" && (r.cluster_people || 1) >= 2) ? "likely" : (r.trust || "unconfirmed"),
       }));
 
     hazards.forEach((h) => {
@@ -230,6 +239,10 @@ setupSearch(toInput, el("to-list"), (p) => {
 function getMyLocation() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error("Geolocation isn't supported here."));
+    // The live dot already has a fresh reading: use it instead of asking the GPS again.
+    if (meLastFix && Date.now() - meLastFix.time < 15000) {
+      return resolve({ lat: meLastFix.lat, lng: meLastFix.lng, label: "My location" });
+    }
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: "My location" }),
       () => reject(new Error("Couldn't get your location. Allow location access and try again.")),
@@ -358,8 +371,18 @@ async function fetchRoutes(from, to) {
   const url =
     `${OSRM}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}` +
     `?alternatives=3&overview=full&geometries=geojson&steps=true`;
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error("The routing service is busy. Please try again in a moment.");
+  // The free routing server is sometimes busy or the signal drops: try twice before giving up.
+  let resp = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      resp = await fetch(url);
+      if (resp.ok || (resp.status < 500 && resp.status !== 429)) break;
+    } catch (e) {
+      resp = null;
+    }
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 800));
+  }
+  if (!resp || !resp.ok) throw new Error("The routing service is busy. Please try again in a moment.");
   const data = await resp.json();
   if (data.code !== "Ok" || !data.routes || data.routes.length === 0) {
     throw new Error("No driving route found between those places.");
@@ -376,7 +399,21 @@ function recommendedIndex() {
   return best;
 }
 
-async function findRoutes({ keepNav = false } = {}) {
+// After leaving the route: the fastest way from here, unless it has clearly more road damage.
+function rerouteIndex() {
+  const minScore = Math.min(...routes.map((r) => r.score));
+  let best = 0;
+  let bestDuration = Infinity;
+  routes.forEach((r, i) => {
+    if (r.score <= minScore + REROUTE_HAZARD_SLACK && r.duration < bestDuration) {
+      best = i;
+      bestDuration = r.duration;
+    }
+  });
+  return best;
+}
+
+async function findRoutes({ keepNav = false, reroute = false } = {}) {
   if (!fromPoint) {
     try {
       fromPoint = await getMyLocation();
@@ -398,7 +435,7 @@ async function findRoutes({ keepNav = false } = {}) {
 
   try {
     routes = await fetchRoutes(fromPoint, toPoint);
-    selectRoute(recommendedIndex(), { fit: !keepNav });
+    selectRoute(reroute ? rerouteIndex() : recommendedIndex(), { fit: !keepNav });
     renderResults();
     return true;
   } catch (err) {
@@ -447,6 +484,7 @@ function renderResults() {
 
 function selectRoute(index, { fit = true } = {}) {
   selected = index;
+  if (nav) { nav.lastIdx = 0; nav.offCount = 0; } // switching routes while driving: start tracking the new line
   routeLayer.clearLayers();
 
   routes.forEach((r, i) => {
@@ -462,6 +500,7 @@ function selectRoute(index, { fit = true } = {}) {
   const line = L.polyline(r.coords.map((c) => [c.lat, c.lng]), {
     color: "#2f6fed", weight: 7, opacity: 0.95,
   }).addTo(routeLayer);
+  mainLine = line;
 
   r.hazards.forEach((h) => {
     L.circleMarker([h.lat, h.lng], {
@@ -469,7 +508,7 @@ function selectRoute(index, { fit = true } = {}) {
     }).addTo(routeLayer);
   });
 
-  if (fit) map.fitBounds(line.getBounds().pad(0.15));
+  if (fit) { if (!nav) setFollow(false); map.fitBounds(line.getBounds().pad(0.15)); }
   renderDetail(r);
 }
 
@@ -518,8 +557,10 @@ function startNavigation() {
     return;
   }
   if (watchId !== null) stopNavigation(true);
+  setFollow(true);
+  meLastPan = null;
 
-  nav = { stage: new Map(), lastIdx: 0, lastReroute: 0, rerouting: false, startedAt: Date.now() };
+  nav = { stage: new Map(), lastIdx: 0, lastReroute: 0, rerouting: false, offCount: 0, startedAt: Date.now() };
   el("nav-hud").hidden = false;
   el("nav-panel").classList.add("collapsed");
   el("hud-instruction").textContent = "Finding your position...";
@@ -535,11 +576,24 @@ function startNavigation() {
   speak("Navigation started. Drive safely.");
 }
 
+// Blue line shows only the road still ahead: the part you already passed disappears.
+function trimRouteLine(route, best) {
+  if (!mainLine) return;
+  const a = route.coords[best.i], b = route.coords[best.i + 1] || a;
+  const here = [a.lat + (b.lat - a.lat) * best.t, a.lng + (b.lng - a.lng) * best.t];
+  const ahead = route.coords.slice(best.i + 1).map((c) => [c.lat, c.lng]);
+  mainLine.setLatLngs([here, ...ahead]);
+}
+
+function showFullRouteLine() {
+  if (mainLine && routes[selected]) mainLine.setLatLngs(routes[selected].coords.map((c) => [c.lat, c.lng]));
+}
+
 function stopNavigation(silent = false) {
+  showFullRouteLine();
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null;
   nav = null;
-  if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
   el("nav-hud").hidden = true;
   el("hazard-alert").hidden = true;
   el("nav-panel").classList.remove("collapsed");
@@ -586,36 +640,50 @@ function onPosition(pos) {
   const route = routes[selected];
   const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
 
-  if (!userMarker) {
-    userMarker = L.marker([p.lat, p.lng], {
-      icon: L.divIcon({ className: "me-icon", html: '<div class="me-dot"></div>', iconSize: [22, 22] }),
-      zIndexOffset: 1000,
-    }).addTo(map);
-  } else {
-    userMarker.setLatLng([p.lat, p.lng]);
+  updateMe(pos);
+
+  // A very vague GPS fix (for example indoors or under a roof) can't tell us whether we left the route.
+  const accuracy = pos.coords.accuracy || 0;
+  if (accuracy > WEAK_GPS_M) {
+    el("hud-instruction").textContent = "Weak GPS signal...";
+    return;
   }
-  map.panTo([p.lat, p.lng], { animate: true });
 
   const best = locateOnRoute(route, p);
 
-  // Off route -> recalculate from here
-  if (best.dist > OFF_ROUTE_M) {
+  // Allow for GPS error: the worse the fix, the wider the "still on the route" band.
+  const limit = Math.min(OFF_ROUTE_MAX_M, Math.max(OFF_ROUTE_MIN_M, accuracy * 1.2));
+
+  // Off route (several readings in a row, so one GPS jump doesn't trigger it) -> recalculate from here
+  if (best.dist > limit) {
+    nav.offCount = (nav.offCount || 0) + 1;
+    el("hud-instruction").textContent = "Off route. Recalculating...";
+    el("hud-distance").textContent = "";
     const now = Date.now();
-    if (!nav.rerouting && now - nav.lastReroute > REROUTE_COOLDOWN_MS) {
+    if (nav.offCount >= OFF_ROUTE_READINGS && !nav.rerouting && now - nav.lastReroute > REROUTE_COOLDOWN_MS) {
       nav.rerouting = true;
       nav.lastReroute = now;
       UI.toast("You left the route. Recalculating...", "info", 3000);
       speak("Recalculating.");
       fromPoint = { lat: p.lat, lng: p.lng, label: "My location" };
-      findRoutes({ keepNav: true }).then(() => {
-        if (nav) { nav.lastIdx = 0; nav.stage = new Map(); nav.rerouting = false; }
+      findRoutes({ keepNav: true, reroute: true }).then((ok) => {
+        if (!nav) return;
+        nav.rerouting = false;
+        if (ok) {
+          nav.lastIdx = 0;
+          nav.offCount = 0;
+          nav.stage = new Map();
+        } else {
+          el("hud-instruction").textContent = "Can't find a new route. Trying again...";
+        }
       });
     }
-    el("hud-instruction").textContent = "Off route";
     return;
   }
+  nav.offCount = 0;
 
   nav.lastIdx = best.i;
+  trimRouteLine(route, best);
   const segLen = route.cum[best.i + 1] - route.cum[best.i];
   const along = route.cum[best.i] + best.t * segLen;
   const remaining = Math.max(0, route.distance - along);
@@ -684,8 +752,144 @@ function checkHazardsAhead(route, along) {
   }
 }
 
+// ------------------------------------------------------------------
+// Live location (like Google Maps): blue dot + facing direction, always on
+// ------------------------------------------------------------------
+
+let meMarker = null;
+let meAccuracy = null;
+let meFollow = true;          // map keeps your dot in view until you drag the map
+let meHasFix = false;
+let meGpsHeading = null;      // from GPS, only valid while moving
+let meCompass = null;         // from the phone's compass
+let meLastPan = null;
+let liveWatchId = null;
+let meLastFix = null;         // {lat, lng, time} of the newest GPS reading
+
+(function addLiveStyles() {
+  const st = document.createElement("style");
+  st.textContent = `
+    .me-wrap { position: relative; width: 44px; height: 44px; }
+    .me-wrap .me-dot { position: absolute; left: 12px; top: 12px; }
+    .me-cone { position: absolute; left: 0; top: 0; width: 44px; height: 44px; display: none; transform-origin: 22px 22px; pointer-events: none; }
+    .me-cone::before { content: ""; position: absolute; left: 9px; top: -14px; width: 26px; height: 36px;
+      background: linear-gradient(to top, rgba(47,111,237,.55), rgba(47,111,237,0));
+      clip-path: polygon(50% 100%, 0 0, 100% 0); }
+    .me-wrap.has-heading .me-cone { display: block; }
+    .recenter-btn { width: 44px; height: 44px; border: 0; border-radius: 12px; background: #fff; color: #1f2a44; font-size: 22px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3); cursor: pointer; }
+    .recenter-btn.following { color: #2f6fed; }
+  `;
+  document.head.appendChild(st);
+})();
+
+const RecenterControl = L.Control.extend({
+  options: { position: "topright" },
+  onAdd() {
+    const btn = L.DomUtil.create("button", "recenter-btn following");
+    btn.type = "button";
+    btn.title = "Follow my location";
+    btn.setAttribute("aria-label", "Follow my location");
+    btn.textContent = "◎";
+    L.DomEvent.disableClickPropagation(btn);
+    btn.addEventListener("click", () => {
+      askCompassPermission();
+      setFollow(true);
+      if (meMarker) map.setView(meMarker.getLatLng(), Math.max(map.getZoom(), 16), { animate: true });
+    });
+    this._btn = btn;
+    return btn;
+  },
+});
+const recenterControl = new RecenterControl().addTo(map);
+
+function setFollow(on) {
+  meFollow = on;
+  if (recenterControl._btn) recenterControl._btn.classList.toggle("following", on);
+}
+map.on("dragstart", () => setFollow(false));
+
+function currentHeading() {
+  return meGpsHeading != null ? meGpsHeading : meCompass;
+}
+
+function applyHeading() {
+  if (!meMarker) return;
+  const wrap = meMarker.getElement() && meMarker.getElement().querySelector(".me-wrap");
+  if (!wrap) return;
+  const h = currentHeading();
+  if (h == null || Number.isNaN(h)) { wrap.classList.remove("has-heading"); return; }
+  wrap.classList.add("has-heading");
+  wrap.querySelector(".me-cone").style.transform = `rotate(${h}deg)`;
+}
+
+function updateMe(pos) {
+  const lat = pos.coords.latitude, lng = pos.coords.longitude;
+  const acc = pos.coords.accuracy || 0;
+  meLastFix = { lat, lng, time: Date.now() };
+  if (!meMarker) {
+    meMarker = L.marker([lat, lng], {
+      icon: L.divIcon({ className: "me-icon", html: '<div class="me-wrap"><div class="me-cone"></div><div class="me-dot"></div></div>', iconSize: [44, 44], iconAnchor: [22, 22] }),
+      zIndexOffset: 1000,
+      interactive: false,
+    }).addTo(map);
+    meAccuracy = L.circle([lat, lng], { radius: acc, stroke: false, fillColor: "#2f6fed", fillOpacity: 0.12, interactive: false }).addTo(map);
+  } else {
+    meMarker.setLatLng([lat, lng]);
+    meAccuracy.setLatLng([lat, lng]).setRadius(acc);
+  }
+  // GPS heading is only meaningful while moving; at a standstill the compass takes over.
+  const moving = typeof pos.coords.speed === "number" && pos.coords.speed > 1;
+  meGpsHeading = moving && typeof pos.coords.heading === "number" && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null;
+  applyHeading();
+
+  if (!meHasFix) {
+    meHasFix = true;
+    if (selected === null) map.setView([lat, lng], 16);
+  } else if (meFollow) {
+    const moved = meLastPan ? haversine(meLastPan, { lat, lng }) : Infinity;
+    if (nav || moved > 4) { map.panTo([lat, lng], { animate: true }); meLastPan = { lat, lng }; }
+  }
+}
+
+function startLiveLocation() {
+  if (!navigator.geolocation || liveWatchId !== null) return;
+  liveWatchId = navigator.geolocation.watchPosition(updateMe, () => { /* silent: the page still works without it */ }, {
+    enableHighAccuracy: true, maximumAge: 1000, timeout: 20000,
+  });
+}
+
+// Compass: Android gives absolute orientation; iPhone gives webkitCompassHeading but asks permission on a tap.
+let compassOn = false;
+function onOrientation(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === "number") h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === "number") h = (360 - e.alpha) % 360;
+  if (h != null) { meCompass = h; applyHeading(); }
+}
+function startCompass() {
+  if (compassOn) return;
+  compassOn = true;
+  window.addEventListener("deviceorientationabsolute", onOrientation, true);
+  window.addEventListener("deviceorientation", onOrientation, true);
+}
+function askCompassPermission() {
+  try {
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      DeviceOrientationEvent.requestPermission().then((r) => { if (r === "granted") startCompass(); }).catch(() => {});
+    } else {
+      startCompass();
+    }
+  } catch (e) { /* compass is optional */ }
+}
+// iPhone needs the permission request to come from a tap, so ask on the first tap anywhere.
+document.addEventListener("click", askCompassPermission, { once: true });
+document.addEventListener("touchend", askCompassPermission, { once: true });
+
 el("start-btn").addEventListener("click", startNavigation);
 el("stop-btn").addEventListener("click", () => stopNavigation());
 
 // --- Init ---
 loadHazards();
+startLiveLocation();
+startCompass();

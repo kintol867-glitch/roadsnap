@@ -228,19 +228,32 @@ function resultDialogHtml(data) {
     unverified: '<div class="loc-note loc-warn">ℹ Your photo has no GPS data, so the location is marked unconfirmed until an admin verifies it. Tip: turn on location for your camera.</div>',
   };
   const locationNote = checks[data.report.location_check] || "";
+  const dup = data.duplicate && data.duplicate.found ? data.duplicate : null;
+  const dupNote = dup
+    ? `<div class="loc-note loc-dup">📍 <strong>This spot was already reported</strong>${
+        dup.first_reported ? ` on ${UI.esc(new Date(dup.first_reported + "Z").toLocaleDateString())}` : ""
+      } (report #${UI.esc(dup.of)}).<br/>${
+        dup.same_device
+          ? "You reported it before, so your photo was added as extra evidence."
+          : `Your report confirms it. <strong>${UI.esc(dup.people)} ${dup.people === 1 ? "person has" : "people have"} now reported this pothole.</strong>`
+      } It will show as one pin on the map.</div>`
+    : "";
   const emailNote = data.email && data.email.confirmation_queued
     ? '<div class="loc-note loc-ok">✉ A copy of your report is being emailed to you.</div>'
     : "";
 
   return `
     <p>Your report <strong>#${data.report.report_id}</strong> was saved. Thank you for helping keep the roads safe!</p>
+    ${dupNote}
     ${locationNote}
     ${emailNote}
     ${summary}
     ${description}
     ${UI.recommendationHtml(data.recommendation)}
     ${route}
-    <p class="muted-note">An admin will review your report before it is verified.</p>
+    <p class="muted-note">${hasDamage
+        ? "An admin will review your report before it is verified."
+        : "No damage was found, so this report will not appear on the public map. You can still see it in My Reports."}</p>
   `;
 }
 

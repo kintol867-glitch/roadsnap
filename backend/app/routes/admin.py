@@ -11,9 +11,15 @@ from flask import Blueprint, request, jsonify, session, current_app, send_file
 from app import db
 from app.models.models import Admin, Report, Posting
 from app.utils import allowed_file, save_upload
+from app.duplicates import annotate_clusters
 from app.guidance import DAMAGE_LABELS
 from app.auth import hash_password, verify_password, admin_required
 from app.guidance import recommendation_for
+from app.priority import priority_view, priority_export_view
+from app.retrain import (
+    retrain_status_view, retrain_start_view, retrain_cancel_view,
+    retrain_install_view, retrain_discard_view, retrain_rollback_view,
+)
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -109,7 +115,26 @@ def list_all_reports():
             }
         )
 
+    annotate_clusters(reports, results)
+
     return jsonify({"count": len(results), "reports": results})
+
+
+# Repair priority (hotspot ranking) and its CSV export
+admin_bp.add_url_rule("/priority", view_func=admin_required(priority_view), endpoint="priority", methods=["GET"])
+admin_bp.add_url_rule("/priority/export", view_func=admin_required(priority_export_view), endpoint="priority_export", methods=["GET"])
+
+
+# In-system retraining (train in the background, compare, install with backup, roll back)
+for _path, _view, _methods in (
+    ("/retrain", retrain_status_view, ["GET"]),
+    ("/retrain/start", retrain_start_view, ["POST"]),
+    ("/retrain/cancel", retrain_cancel_view, ["POST"]),
+    ("/retrain/install", retrain_install_view, ["POST"]),
+    ("/retrain/discard", retrain_discard_view, ["POST"]),
+    ("/retrain/rollback", retrain_rollback_view, ["POST"]),
+):
+    admin_bp.add_url_rule(_path, view_func=admin_required(_view), endpoint=_view.__name__, methods=_methods)
 
 
 @admin_bp.route("/reports/<int:report_id>/status", methods=["PATCH"])

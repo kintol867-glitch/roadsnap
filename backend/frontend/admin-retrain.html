@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadSnap — Retrain AI</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .rt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .rt-bar { height: 16px; border-radius: 8px; background: #e7ecf5; overflow: hidden; margin: 10px 0 6px; }
+    .rt-bar > span { display: block; height: 100%; background: #2f6fed; transition: width .4s; }
+    .rt-preset { display: block; border: 1.5px solid #d5dbe8; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+    .rt-preset input { margin-right: 8px; }
+    .rt-preset small { display: block; color: #5b6478; margin-left: 24px; }
+    .rt-compare { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+    .rt-score { flex: 1 1 130px; border-radius: 12px; padding: 12px; background: #f3f6fb; text-align: center; }
+    .rt-score b { display: block; font-size: 1.6rem; }
+    .rt-score.better { background: #e0f5e6; } .rt-score.worse { background: #fdeaea; }
+    .rt-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .rt-note { color: #5b6478; font-size: .85rem; margin-top: 8px; }
+    .rt-warn { background: #fff6e0; color: #8a5a00; border-radius: 10px; padding: 8px 10px; font-size: .85rem; margin-top: 8px; }
+    .rt-err { background: #fdeaea; color: #b02a2a; border-radius: 10px; padding: 8px 10px; font-size: .85rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+  <div class="navbar">
+    <a href="index.html" class="brand">🛣️ RoadSnap Admin</a>
+    <nav>
+      <a href="admin-dashboard.html">Dashboard</a>
+      <a href="admin-priority.html">Priority</a>
+      <a href="admin-monitor.html">Monitoring</a>
+      <a href="admin-dataset.html">Dataset</a>
+      <a href="admin-retrain.html" class="active">Retrain</a>
+      <a href="map.html">Public Map</a>
+      <a href="#" id="logout-link">Log Out</a>
+    </nav>
+  </div>
+
+  <div class="dash">
+    <div class="dash-header">
+      <div>
+        <h1>Retrain the AI</h1>
+        <p class="subtitle" id="welcome-msg">Loading...</p>
+      </div>
+      <div class="dash-header-actions">
+        <button type="button" class="btn-secondary" id="refresh-btn">⟳ Refresh</button>
+      </div>
+    </div>
+
+    <p class="muted-note">
+      Steps: 1) pick and correct photos on the <a href="admin-dataset.html">Dataset page</a>, 2) start retraining here,
+      3) compare the new model with the current one, 4) install it or discard it. The current model is always backed up,
+      and you can roll back.
+    </p>
+
+    <div class="rt-grid">
+      <div class="panel" id="data-panel">Loading...</div>
+      <div class="panel" id="run-panel">Loading...</div>
+    </div>
+
+    <div class="panel" id="result-panel" hidden></div>
+    <div class="panel" id="history-panel" style="margin-top:14px"></div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/admin-retrain.js"></script>
+</body>
+</html>

@@ -9,6 +9,8 @@ from app.detection import run_detection
 from app.routing import suggest_alternate_route
 from app.guidance import recommendation_for
 from app.mailer import queue_report_emails
+from app.duplicates import nearby_reports, describe_duplicate, annotate_clusters
+from app.confirmations import confirm_report, attach_confirmations
 from app.safety import (
     within_bounds, client_ip, rate_limit_check, record_hit, check_location,
 )
@@ -31,6 +33,17 @@ def _report_with_details(r):
     route_suggestion = None
     if r.locations and r.locations[0].route_suggestions:
         route_suggestion = r.locations[0].route_suggestions[0].to_dict()
+    # How many OTHER people reported this same spot (shown in My Reports)
+    same_spot_others = 0
+    if (
+        r.locations and detection and detection["damage_type"] != "none"
+        and r.Status not in ("fixed", "removed")
+    ):
+        loc = r.locations[0]
+        others = nearby_reports(float(loc.Latitude), float(loc.Longitude), exclude_id=r.ReportID)
+        same_spot_others = len(
+            {o["device_id"] or f"anon-{o['report_id']}" for o in others if o["device_id"] != r.DeviceId}
+        )
     return {
         **r.to_dict(),
         "location": location,
@@ -38,6 +51,7 @@ def _report_with_details(r):
         "image": image,
         "route_suggestion": route_suggestion,
         "recommendation": recommendation_for(detection),
+        "same_spot_others": same_spot_others,
     }
 
 
@@ -139,6 +153,13 @@ def submit_report():
     detection_dict = detection.to_dict()
     recommendation = recommendation_for(detection_dict)
 
+    # Was this spot already reported? (only for photos that actually show damage
+    # and whose location is not contradicted by the photo's GPS)
+    duplicate = {"found": False}
+    if detection_dict["damage_type"] != "none" and location_check != "mismatch":
+        others = nearby_reports(latitude, longitude, exclude_id=report.ReportID)
+        duplicate = describe_duplicate(report, others)
+
     # Email the admin(s) and, if the person typed an address, send them a copy.
     # Runs in a background thread; it can never slow down or break the submission.
     base_url = f"{request.headers.get('X-Forwarded-Proto', request.scheme)}://{request.host}"
@@ -168,8 +189,13 @@ def submit_report():
             "recommendation": recommendation,
             "email": {"admin_notified": emails["admin"], "confirmation_queued": emails["reporter"]},
             "public": detection_dict["damage_type"] != "none",
+            "duplicate": duplicate,
         }
     ), 201
+
+
+# Riders confirm or dispute a spot on the map: POST /api/reports/<id>/confirm
+reports_bp.add_url_rule("/<int:report_id>/confirm", view_func=confirm_report, methods=["POST"])
 
 
 @reports_bp.route("", methods=["GET"])
@@ -220,6 +246,11 @@ def list_reports():
                 "recommendation": recommendation_for(detection),
             }
         )
+
+    # Group reports of the same spot so the map can show one pin per pothole
+    annotate_clusters(reports, results)
+    # "Still there?" votes from riders (the map sends X-Device-Id to know who is asking)
+    attach_confirmations(reports, results, _clean_device_id(request.headers.get("X-Device-Id")))
 
     return jsonify({"count": len(results), "reports": results})
 

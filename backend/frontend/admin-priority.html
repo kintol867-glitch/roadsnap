@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadSnap — Repair Priority</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .prio-table-wrap { overflow-x: auto; }
+    .prio-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .prio-table th, .prio-table td { padding: 10px 12px; text-align: left; font-size: .88rem; border-bottom: 1px solid #eceff4; vertical-align: top; }
+    .prio-table th { background: #f6f8fb; font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: #5b6478; }
+    .prio-rank { font-weight: 700; font-size: 1.05rem; }
+    .prio-score { font-weight: 700; }
+    .prio-why { color: #5b6478; font-size: .8rem; margin-top: 3px; }
+    .prio-place { color: #5b6478; font-size: .8rem; }
+    .sev-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .75rem; font-weight: 700; color: #fff; }
+    .sev-Severe { background: #d63b3b; } .sev-Moderate { background: #e8890c; } .sev-Minor { background: #c9a400; }
+    .check-pill { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 8px; font-size: .75rem; background: #fff6e0; color: #8a5a00; }
+    .prio-link { color: #1b4fc4; font-weight: 600; text-decoration: none; }
+  </style>
+</head>
+<body>
+
+  <div class="navbar">
+    <a href="index.html" class="brand">🛣️ RoadSnap Admin</a>
+    <nav>
+      <a href="admin-dashboard.html">Dashboard</a>
+      <a href="admin-priority.html" class="active">Priority</a>
+      <a href="admin-monitor.html">Monitoring</a>
+      <a href="admin-dataset.html">Dataset</a>
+      <a href="map.html">Public Map</a>
+      <a href="#" id="logout-link">Log Out</a>
+    </nav>
+  </div>
+
+  <div class="dash">
+    <div class="dash-header">
+      <div>
+        <h1>Repair Priority</h1>
+        <p class="subtitle" id="welcome-msg">Loading...</p>
+      </div>
+      <div class="dash-header-actions">
+        <button type="button" class="btn-secondary" id="refresh-btn">⟳ Refresh</button>
+        <button type="button" class="btn-primary" id="export-btn">⬇ Export list (CSV)</button>
+      </div>
+    </div>
+
+    <p class="muted-note">
+      Open damage spots ranked for repair. Reports of the same spot are counted once. The score goes up with
+      damage severity, the number of different people who reported it, "still there" votes and the days it has waited.
+    </p>
+
+    <div class="stat-grid" id="summary"></div>
+
+    <div class="panel" style="margin-bottom:18px"><h3>Open spots by damage type</h3><div id="by-type">...</div></div>
+
+    <div class="prio-table-wrap" id="spots">Loading...</div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/admin-priority.js"></script>
+</body>
+</html>

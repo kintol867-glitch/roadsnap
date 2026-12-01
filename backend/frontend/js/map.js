@@ -40,6 +40,92 @@ function esc(value) {
   }[c]));
 }
 
+// ---- "Still there?" votes ----
+// Same device id as My Reports when the page provides it; otherwise this browser makes its own.
+function voterId() {
+  try {
+    if (typeof getDeviceId === "function") return getDeviceId();
+  } catch (e) { /* fall through */ }
+  try {
+    let id = localStorage.getItem("roadsnap_voter_id");
+    if (!id) {
+      id = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}${Math.random().toString(16).slice(2)}0000000000000000`).replace(/[^A-Za-z0-9-]/g, "").slice(0, 60);
+      localStorage.setItem("roadsnap_voter_id", id);
+    }
+    return id;
+  } catch (e) {
+    return null;
+  }
+}
+
+(function addConfirmStyles() {
+  const style = document.createElement("style");
+  style.textContent = `
+    .popup-confirm { margin-top: 10px; padding-top: 8px; border-top: 1px solid #e6e9ef; }
+    .popup-confirm .confirm-title { font-size: 0.8rem; font-weight: 700; margin-bottom: 6px; }
+    .popup-confirm .confirm-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .popup-confirm .confirm-btn { flex: 1 1 120px; min-height: 38px; padding: 6px 8px; border: 1.5px solid #cfd6e4; border-radius: 10px;
+      background: #fff; color: #1f2a44; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .popup-confirm .confirm-btn.on { background: #e8f0ff; border-color: #2f6fed; color: #1b4fc4; }
+    .popup-confirm .confirm-btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+    .popup-confirm .confirm-note { margin-top: 6px; font-size: 0.75rem; color: #8a5a00; background: #fff6e0; border-radius: 8px; padding: 6px 8px; }
+    .popup-confirm .confirm-msg { margin-top: 4px; font-size: 0.75rem; color: #5b6478; min-height: 1em; }
+    .popup-confirm .confirm-msg.error { color: #b00020; }
+  `;
+  document.head.appendChild(style);
+})();
+
+function confirmHtml(report, isFixed) {
+  const c = report.confirm;
+  if (!c || isFixed) return "";
+  const on = (v) => (c.my_vote === v ? " on" : "");
+  const dis = c.can_vote ? "" : " disabled";
+  return `
+    <div class="popup-confirm" data-report="${esc(report.report_id)}">
+      <div class="confirm-title">Is this still there?</div>
+      <div class="confirm-row">
+        <button type="button" class="confirm-btn${on("still_there")}" data-vote="still_there"${dis}>👍 Still there <b>${esc(c.still_there || 0)}</b></button>
+        <button type="button" class="confirm-btn${on("looks_fixed")}" data-vote="looks_fixed"${dis}>✅ Looks fixed <b>${esc(c.looks_fixed || 0)}</b></button>
+      </div>
+      <div class="confirm-note"${c.needs_check ? "" : " hidden"}>Several riders say this may be fixed. An admin will check it.</div>
+      <div class="confirm-msg" aria-live="polite">${c.can_vote ? "" : esc(c.reason || "")}</div>
+    </div>`;
+}
+
+function wireConfirm(popupEl, reportId) {
+  const box = popupEl && popupEl.querySelector(".popup-confirm");
+  if (!box || box.dataset.wired) return;
+  box.dataset.wired = "1";
+  const msg = box.querySelector(".confirm-msg");
+  box.querySelectorAll(".confirm-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = voterId();
+      msg.className = "confirm-msg";
+      msg.textContent = "Saving...";
+      box.querySelectorAll(".confirm-btn").forEach((b) => { b.disabled = true; });
+      try {
+        const resp = await fetch(`${API_BASE_URL}/reports/${reportId}/confirm`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Device-Id": id || "" },
+          body: JSON.stringify({ vote: btn.dataset.vote }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error || `Request failed (${resp.status})`);
+        box.querySelector('[data-vote="still_there"] b').textContent = data.still_there;
+        box.querySelector('[data-vote="looks_fixed"] b').textContent = data.looks_fixed;
+        box.querySelectorAll(".confirm-btn").forEach((b) => b.classList.toggle("on", b.dataset.vote === data.my_vote));
+        box.querySelector(".confirm-note").hidden = !data.needs_check;
+        msg.textContent = data.my_vote ? "Thanks, your answer was saved." : "Your answer was removed.";
+      } catch (err) {
+        msg.className = "confirm-msg error";
+        msg.textContent = err.message || "Couldn't save. Try again.";
+      } finally {
+        box.querySelectorAll(".confirm-btn").forEach((b) => { b.disabled = false; });
+      }
+    });
+  });
+}
+
 function severityColor(severity) {
   return SEVERITY_COLORS[severity] || "#999999";
 }
@@ -62,7 +148,10 @@ function makeMarker(report) {
   } = report;
   if (!location) return null;
 
-  const severity = detection ? detection.severity : "None";
+  const clusterSize = report.cluster_size || 1;
+  const clusterPeople = report.cluster_people || 1;
+  // One pin per spot: it takes the worst severity reported there.
+  const severity = report.cluster_severity || (detection ? detection.severity : "None");
   const isFixed = report.status === "fixed";
   const color = isFixed ? SEVERITY_COLORS.Fixed : severityColor(severity);
 
@@ -101,6 +190,9 @@ function makeMarker(report) {
   };
   const verified = trustTags[trust] || "";
 
+  const dupTag = clusterSize > 1 && !isFixed
+    ? ` <span class="dup-tag">👥 ${clusterPeople > 1 ? `Reported by ${esc(clusterPeople)} people` : `Reported ${esc(clusterSize)} times`}</span>`
+    : "";
   const progressTag = report.status === "in_progress"
     ? ' <span class="progress-tag">🔧 Repair in progress</span>'
     : isFixed ? ' <span class="verified-tag">✅ Fixed</span>' : "";
@@ -115,12 +207,14 @@ function makeMarker(report) {
   const popupHtml = `
     <div class="popup-content">
       ${imageUrl ? `<img src="${esc(imageUrl)}" alt="Report photo" />` : ""}
-      <strong>Report #${esc(report_id)}</strong>${verified}${progressTag}<br/>
+      <strong>Report #${esc(report_id)}</strong>
+      ${(verified + progressTag + dupTag).trim() ? `<div class="popup-tags">${verified}${progressTag}${dupTag}</div>` : ""}
       <span class="badge ${esc(severity.toLowerCase())}">${esc(severity === "None" ? "No damage" : severity)}</span>
       &nbsp;${esc(damageType)} &middot; ${esc(confidence)}% confidence<br/>
       <small>${esc(date)}</small>
       ${description ? `<div class="popup-desc">${esc(description)}</div>` : ""}
       ${afterHtml}
+      ${confirmHtml(report, isFixed)}
       ${isFixed ? "" : guidanceHtml(recommendation)}
       ${route_suggestion && !isFixed ? `<div style="margin-top:8px; padding:8px; background:#fdeaea; border-radius:6px; font-size:0.8rem;">⚠️ ${esc(route_suggestion.alternate_route)}</div>` : ""}
     </div>
@@ -129,10 +223,11 @@ function makeMarker(report) {
   // On phones the filter bar sits at the top, so keep popups clear of it.
   marker.bindPopup(popupHtml, {
     maxWidth: 300,
-    autoPanPaddingTopLeft: [10, window.innerWidth <= 720 ? 150 : 10],
+    autoPanPaddingTopLeft: [10, window.innerWidth <= 720 ? 180 : 10],
     autoPanPaddingBottomRight: [10, window.innerWidth <= 720 ? 70 : 10],
   });
-  return { marker, halo, severity, key: isFixed ? "Fixed" : severity, lat: location.latitude, lng: location.longitude, isFixed };
+  marker.on("popupopen", (e) => wireConfirm(e.popup.getElement(), report_id));
+  return { marker, halo, severity, key: isFixed ? "Fixed" : severity, lat: location.latitude, lng: location.longitude, isFixed, clusterSize };
 }
 
 function updateCounts() {
@@ -196,11 +291,14 @@ function wireControls() {
 
 async function loadReports() {
   try {
-    const response = await fetch(`${API_BASE_URL}/reports`);
+    const id = voterId();
+    const response = await fetch(`${API_BASE_URL}/reports`, id ? { headers: { "X-Device-Id": id } } : {});
     if (!response.ok) throw new Error(`Server returned ${response.status}`);
     const data = await response.json();
 
     data.reports.forEach((report) => {
+      // Repeat reports of the same spot are folded into the main pin.
+      if (report.cluster_id && report.cluster_id !== report.report_id && report.status !== "fixed") return;
       const made = makeMarker(report);
       if (!made) return;
       const key = SEVERITIES.includes(made.key) ? made.key : "None";
@@ -208,7 +306,8 @@ async function loadReports() {
       made.marker.addTo(layers[key]);
       counts[key] += 1;
       if (!made.isFixed && HEAT_WEIGHT[made.severity]) {
-        heatPoints.push([made.lat, made.lng, HEAT_WEIGHT[made.severity]]);
+        // More reports of the same spot make it a hotter hotspot (capped).
+        heatPoints.push([made.lat, made.lng, HEAT_WEIGHT[made.severity] * Math.min(1 + 0.3 * (made.clusterSize - 1), 2)]);
       }
     });
 

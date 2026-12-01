@@ -1975,3 +1975,43 @@ body:has(.map-wrap) .map-wrap { flex: 1; min-height: 0; height: auto; }
   .leaflet-control-zoom { display: none; }
   .leaflet-popup-content { margin: 12px 14px; }
 }
+
+/* ---------- Duplicate reports (same spot) ---------- */
+.loc-note.loc-dup { background: #eef5ff; border-left: 4px solid var(--blue); color: #1e3a8a; }
+.dup-tag { color: #1d4ed8; font-size: 0.75rem; font-weight: 700; }
+.popup-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 5px; line-height: 1.35; }
+
+/* =====================================================
+   Navigate page polish (v4.2)
+   ===================================================== */
+.nav-wrap { height: calc(100vh - 56px); height: calc(100dvh - 56px); }
+.nav-wrap #map { height: 100%; }
+body:has(.nav-wrap) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+body:has(.nav-wrap) .nav-wrap { flex: 1; min-height: 0; height: auto; }
+
+.nav-panel { border-radius: 18px; box-shadow: var(--shadow-lg); width: 360px; }
+@media (max-width: 720px) { .nav-panel { width: auto; } }
+.nav-panel h2 { font-weight: 800; }
+.search-field input { min-width: 0; }
+.mini-btn { min-width: 46px; min-height: 46px; border-radius: 12px; }
+.start-btn { margin-top: 12px; }
+.hazard-list li { border-radius: 10px; }
+
+@media (max-width: 720px) {
+  .nav-wrap { height: calc(100dvh - 102px); }
+  /* compact bottom sheet so the map stays visible */
+  .nav-panel {
+    padding: 12px 14px 14px;
+    max-height: 48%;
+    border-radius: 20px 20px 16px 16px;
+  }
+  .nav-panel h2 { font-size: 1.02rem; }
+  .nav-intro { display: none; }
+  .nav-panel label { margin-top: 8px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .nav-panel label:first-of-type { margin-top: 2px; }
+  .search-field input { padding: 10px 12px; }
+  .mini-btn { min-width: 44px; min-height: 44px; }
+  .nav-hint { font-size: 0.76rem; margin: 6px 0; }
+  .nav-panel .btn-primary { min-height: 46px; }
+  .nav-panel .voice-toggle { margin-top: 10px; }
+}

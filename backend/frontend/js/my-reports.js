@@ -48,6 +48,10 @@ function renderCard(r) {
     ? '<div class="loc-note loc-bad">⚠ The GPS in your photo did not match your pin, so this report is hidden from the public map until an admin reviews it.</div>'
     : "";
 
+  const sameSpotNote = r.same_spot_others > 0 && r.status !== "fixed"
+    ? `<div class="loc-note loc-dup">👥 ${UI.esc(r.same_spot_others)} other ${r.same_spot_others === 1 ? "person" : "people"} also reported this spot. Your report helps confirm it.</div>`
+    : "";
+
   const card = document.createElement("div");
   card.className = `report-card sev-${severity.toLowerCase()}`;
   card.innerHTML = `
@@ -64,6 +68,7 @@ function renderCard(r) {
       <div class="card-meta">🕒 ${UI.esc(when)}${loc ? ` &middot; 📍 ${UI.esc(loc)}` : ""}</div>
       <p class="result-desc">${r.description ? UI.esc(r.description) : "<em>No description</em>"}</p>
       ${hiddenNote}
+      ${sameSpotNote}
       ${r.status === "fixed" ? "" : UI.recommendationHtml(r.recommendation)}
       <div class="actions">
         ${r.status !== "removed" ? '<button class="btn-secondary" data-edit>✏ Edit description</button>' : ""}
