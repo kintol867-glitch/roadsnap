@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadSnap — SOS Alerts</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .sos-list { display: grid; gap: 12px; }
+    .sos-item { background: #fff; border-radius: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.1); padding: 14px 16px; border-left: 6px solid #9ca3af; }
+    .sos-item.open { border-left-color: #d62828; background: #fff7f7; }
+    .sos-item.acknowledged { border-left-color: #e8890c; }
+    .sos-item.resolved { border-left-color: #2f9e44; }
+    .sos-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+    .sos-type { font-weight: 800; font-size: 1.05rem; }
+    .sos-time { color: #5b6478; font-size: .85rem; }
+    .sos-meta { color: #5b6478; font-size: .85rem; margin: 4px 0; }
+    .sos-note { margin: 6px 0; }
+    .sos-links a { margin-right: 14px; font-weight: 700; color: #1b4fc4; text-decoration: none; }
+    .sos-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+    .sos-actions input { flex: 1 1 180px; border: 1.5px solid #cfd6e4; border-radius: 8px; padding: 8px 10px; font: inherit; font-size: .85rem; }
+    .sos-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .75rem; font-weight: 700; color: #fff; background: #9ca3af; }
+    .sos-badge.open { background: #d62828; } .sos-badge.acknowledged { background: #e8890c; } .sos-badge.resolved { background: #2f9e44; }
+    .sos-empty { background: #fff; border-radius: 14px; padding: 24px; text-align: center; color: #5b6478; }
+    .sos-sound { font-size: .85rem; color: #5b6478; display: flex; align-items: center; gap: 6px; }
+  </style>
+</head>
+<body>
+
+  <div class="navbar">
+    <a href="index.html" class="brand">🛣️ RoadSnap Admin</a>
+    <nav>
+      <a href="admin-dashboard.html">Dashboard</a>
+      <a href="admin-priority.html">Priority</a>
+      <a href="admin-monitor.html">Monitoring</a>
+      <a href="admin-dataset.html">Dataset</a>
+      <a href="admin-retrain.html">Retrain</a>
+      <a href="admin-sos.html" class="active">SOS</a>
+      <a href="admin-ads.html">Ads</a>
+      <a href="map.html">Public Map</a>
+      <a href="#" id="logout-link">Log Out</a>
+    </nav>
+  </div>
+
+  <div class="dash">
+    <div class="dash-header">
+      <div>
+        <h1>SOS Alerts</h1>
+        <p class="subtitle" id="welcome-msg">Loading...</p>
+      </div>
+      <div class="dash-header-actions">
+        <label class="sos-sound"><input type="checkbox" id="sound-toggle" checked> Sound on new alert</label>
+        <label class="sos-sound"><input type="checkbox" id="all-toggle"> Show closed too</label>
+      </div>
+    </div>
+
+    <p class="muted-note">
+      Keep this page open to get alerts (it checks every 5 seconds). Riders are told to call 911 first. Mark an alert
+      <em>Seen</em> when you have read it, and <em>Resolved</em> when it is over.
+    </p>
+
+    <div class="stat-grid" id="summary"></div>
+    <div class="sos-list" id="list">Loading...</div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/admin-sos.js"></script>
+</body>
+</html>

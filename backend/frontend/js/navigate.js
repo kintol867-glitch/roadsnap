@@ -889,7 +889,43 @@ document.addEventListener("touchend", askCompassPermission, { once: true });
 el("start-btn").addEventListener("click", startNavigation);
 el("stop-btn").addEventListener("click", () => stopNavigation());
 
+// --- Go to a place (used by sponsored shop "Directions" buttons and by links like navigate.html?to_lat=..&to_lng=..) ---
+async function goTo(lat, lng, name) {
+  lat = Number(lat); lng = Number(lng);
+  if (!isFinite(lat) || !isFinite(lng)) return;
+  toPoint = { lat, lng, label: name || "Destination" };
+  toInput.value = name || `Destination (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+  fromPoint = null;            // route from where you are right now
+  fromInput.value = "";
+  showPoints();
+  map.closePopup();
+  setMessage("Finding the way to " + (name || "the destination") + "...");
+  await findRoutes();
+}
+window.roadsnapGoTo = goTo;
+
+// On the Navigate page itself, the Directions buttons route in place instead of reloading the page.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest('a[data-kind="directions"][data-lat]');
+  if (!a) return;
+  e.preventDefault();
+  goTo(a.dataset.lat, a.dataset.lng, a.dataset.name);
+});
+
 // --- Init ---
-loadHazards();
 startLiveLocation();
 startCompass();
+(async () => {
+  await loadHazards();
+  const q = new URLSearchParams(location.search);
+  if (q.has("to_lat") && q.has("to_lng")) {
+    await goTo(q.get("to_lat"), q.get("to_lng"), q.get("to_name"));
+  }
+})();
+
+// Extra pieces loaded by themselves: SOS bubble, sponsored shop pins
+["js/sos.js", "js/ads-layer.js"].forEach((src) => {
+  const s = document.createElement("script");
+  s.src = src;
+  document.body.appendChild(s);
+});

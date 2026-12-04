@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadSnap — Advertise your shop</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .adv { max-width: 760px; margin: 0 auto; padding: 16px 16px 60px; font-family: system-ui, sans-serif; color: #1f2a44; }
+    .adv h1 { font-size: 1.5rem; margin: 6px 0; } .adv h2 { font-size: 1.1rem; margin: 22px 0 8px; }
+    .adv .lead { color: #5b6478; margin: 0 0 12px; }
+    .adv ul.points { margin: 0 0 6px 18px; padding: 0; color: #36405a; } .adv ul.points li { margin: 3px 0; }
+    .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+    .plan { border: 2px solid #d5dbe8; border-radius: 14px; padding: 12px 14px; cursor: pointer; background: #fff; display: block; }
+    .plan.on { border-color: #0f766e; background: #effaf8; }
+    .plan input { display: none; }
+    .plan .price { font-size: 1.5rem; font-weight: 800; } .plan .price small { font-size: .8rem; font-weight: 600; color: #5b6478; }
+    .plan ul { margin: 6px 0 0 16px; padding: 0; font-size: .85rem; color: #36405a; }
+    .field { margin-top: 12px; } .field label { display: block; font-weight: 700; font-size: .85rem; margin-bottom: 4px; }
+    .field input, .field select, .field textarea { width: 100%; box-sizing: border-box; border: 1.5px solid #cfd6e4; border-radius: 10px; padding: 10px 11px; font: inherit; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } @media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } }
+    #pin-map { height: 260px; border-radius: 12px; border: 1.5px solid #cfd6e4; margin-top: 4px; }
+    .hint { color: #5b6478; font-size: .8rem; margin-top: 4px; }
+    .btn-big { display: block; width: 100%; margin-top: 18px; min-height: 52px; border: 0; border-radius: 14px; background: #0f766e; color: #fff; font: 800 1.05rem system-ui; cursor: pointer; }
+    .btn-big[disabled] { opacity: .55; } .btn-alt { background: #eef1f6; color: #1f2a44; }
+    .box { background: #fff; border-radius: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.1); padding: 14px 16px; margin-top: 12px; }
+    .notice { border-radius: 10px; padding: 9px 11px; font-size: .88rem; margin-top: 10px; background: #eef3ff; color: #1b3a7a; }
+    .notice.error { background: #fdeaea; color: #b02a2a; } .notice.ok { background: #e0f5e6; color: #1e6b32; } .notice.warn { background: #fff6e0; color: #7a4d00; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .stats div { background: #f3f6fb; border-radius: 12px; padding: 10px; text-align: center; } .stats b { display: block; font-size: 1.5rem; }
+    .status-pill { display: inline-block; padding: 3px 11px; border-radius: 999px; font-weight: 800; font-size: .8rem; color: #fff; background: #9ca3af; }
+    .status-pill.active { background: #1e8e3e; } .status-pill.pending_review, .status-pill.pending_payment { background: #e8890c; } .status-pill.rejected { background: #d62828; }
+    table.pays { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 6px; } table.pays td { padding: 6px 4px; border-bottom: 1px solid #eceff4; }
+    .preview .ad-pin { display: inline-flex; vertical-align: middle; margin-right: 8px; }
+  </style>
+</head>
+<body>
+
+  <div class="navbar">
+    <a href="index.html" class="brand">🛣️ RoadSnap</a>
+    <nav>
+      <a href="index.html">Report</a>
+      <a href="map.html">Map</a>
+      <a href="navigate.html">Navigate</a>
+      <a href="my-reports.html">My Reports</a>
+      <a href="advertise.html" class="active">Advertise</a>
+    </nav>
+  </div>
+
+  <div class="adv" id="app">Loading...</div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/advertise.js"></script>
+</body>
+</html>

@@ -11,6 +11,11 @@ from app.guidance import recommendation_for
 from app.mailer import queue_report_emails
 from app.duplicates import nearby_reports, describe_duplicate, annotate_clusters
 from app.confirmations import confirm_report, attach_confirmations
+from app.sos import sos_create_view, sos_status_view, sos_cancel_view, sos_done_view, sos_nearby_view
+from app.ads import (
+    ads_config_view, ads_list_view, ads_create_view, ads_event_view, ads_manage_view,
+    ads_pay_view, ads_verify_view, ads_manual_proof_view, ads_webhook_view,
+)
 from app.safety import (
     within_bounds, client_ip, rate_limit_check, record_hit, check_location,
 )
@@ -196,6 +201,21 @@ def submit_report():
 
 # Riders confirm or dispute a spot on the map: POST /api/reports/<id>/confirm
 reports_bp.add_url_rule("/<int:report_id>/confirm", view_func=confirm_report, methods=["POST"])
+# Sponsored local-business pins
+reports_bp.add_url_rule("/ads/config", view_func=ads_config_view, endpoint="ads_config", methods=["GET"])
+reports_bp.add_url_rule("/ads", view_func=ads_list_view, endpoint="ads_list", methods=["GET"])
+reports_bp.add_url_rule("/ads", view_func=ads_create_view, endpoint="ads_create", methods=["POST"])
+reports_bp.add_url_rule("/ads/webhook", view_func=ads_webhook_view, endpoint="ads_webhook", methods=["POST"])
+reports_bp.add_url_rule("/ads/<int:ad_id>/event", view_func=ads_event_view, endpoint="ads_event", methods=["POST"])
+reports_bp.add_url_rule("/ads/manage/<token>", view_func=ads_manage_view, endpoint="ads_manage", methods=["GET"])
+reports_bp.add_url_rule("/ads/manage/<token>/pay", view_func=ads_pay_view, endpoint="ads_pay", methods=["POST"])
+reports_bp.add_url_rule("/ads/manage/<token>/verify", view_func=ads_verify_view, endpoint="ads_verify", methods=["POST"])
+reports_bp.add_url_rule("/ads/manage/<token>/manual", view_func=ads_manual_proof_view, endpoint="ads_manual", methods=["POST"])
+reports_bp.add_url_rule("/sos", view_func=sos_create_view, endpoint="sos_create", methods=["POST"])
+reports_bp.add_url_rule("/sos/nearby", view_func=sos_nearby_view, endpoint="sos_nearby", methods=["GET"])
+reports_bp.add_url_rule("/sos/<int:alert_id>/done", view_func=sos_done_view, endpoint="sos_done", methods=["POST"])
+reports_bp.add_url_rule("/sos/<int:alert_id>", view_func=sos_status_view, endpoint="sos_status", methods=["GET"])
+reports_bp.add_url_rule("/sos/<int:alert_id>/cancel", view_func=sos_cancel_view, endpoint="sos_cancel", methods=["POST"])
 
 
 @reports_bp.route("", methods=["GET"])

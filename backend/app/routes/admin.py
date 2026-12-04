@@ -16,6 +16,8 @@ from app.guidance import DAMAGE_LABELS
 from app.auth import hash_password, verify_password, admin_required
 from app.guidance import recommendation_for
 from app.priority import priority_view, priority_export_view
+from app.sos import sos_list_view, sos_update_view
+from app.ads import admin_ads_list_view, admin_ads_update_view, admin_ads_export_view
 from app.retrain import (
     retrain_status_view, retrain_start_view, retrain_cancel_view,
     retrain_install_view, retrain_discard_view, retrain_rollback_view,
@@ -124,6 +126,15 @@ def list_all_reports():
 admin_bp.add_url_rule("/priority", view_func=admin_required(priority_view), endpoint="priority", methods=["GET"])
 admin_bp.add_url_rule("/priority/export", view_func=admin_required(priority_export_view), endpoint="priority_export", methods=["GET"])
 
+
+# Sponsored ads: review, payments, export
+admin_bp.add_url_rule("/ads", view_func=admin_required(admin_ads_list_view), endpoint="ads_admin_list", methods=["GET"])
+admin_bp.add_url_rule("/ads/export", view_func=admin_required(admin_ads_export_view), endpoint="ads_admin_export", methods=["GET"])
+admin_bp.add_url_rule("/ads/<int:ad_id>", view_func=admin_required(admin_ads_update_view), endpoint="ads_admin_update", methods=["PATCH"])
+
+# SOS alerts from riders
+admin_bp.add_url_rule("/sos", view_func=admin_required(sos_list_view), endpoint="sos_list", methods=["GET"])
+admin_bp.add_url_rule("/sos/<int:alert_id>", view_func=admin_required(sos_update_view), endpoint="sos_update", methods=["PATCH"])
 
 # In-system retraining (train in the background, compare, install with backup, roll back)
 for _path, _view, _methods in (

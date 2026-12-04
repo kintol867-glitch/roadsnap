@@ -339,3 +339,10 @@ async function loadReports() {
 
 wireControls();
 loadReports();
+
+// Extra pieces loaded by themselves: SOS bubble, sponsored shop pins
+["js/sos.js", "js/ads-layer.js"].forEach((src) => {
+  const s = document.createElement("script");
+  s.src = src;
+  document.body.appendChild(s);
+});
